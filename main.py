@@ -1,32 +1,53 @@
-from abc import abstractmethod
 from luma.emulator.device import pygame
 from luma.core.render import canvas
-import time
 import random
 import threading
+import socket
+import struct
 
-from bt import init_connection, read_value
 
-# Initialize the Pygame emulator
 device = pygame(
     width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
 )  # 3x2 LED matrices (each 8x8)
 
 # Game state variables
-pong = [
-    [0b00000000 for _ in range(16)] for _ in range(3)
-]  # Representing 3 horizontal matrices
+pong = [[0b00000000 for _ in range(16)] for _ in range(3)]
 left_score = 0
 right_score = 0
 ball_pos = {"x": 12, "y": 8}
 ball_dir = {"x": 1, "y": 1}  # Ball direction: 1 for down/right, -1 for up/left
 
-paddle_speed_modes = {0: 0, 1: 100, 2: 500, 3: 1000, 4: 2000, 5: 3000}
-
+paddle_speed_level = {0: 0, 1: 300, 2: 600, 3: 1200}  # three speed levels
 paddle_speed = [0, 0]
 
 
-# Helper functions
+class JoystickReceiver:
+    def __init__(self, port=5000):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("0.0.0.0", port))
+        print(f"Listening on UDP port {port}")
+
+    def receive_data(self):
+        while True:
+            try:
+                data, addr = self.sock.recvfrom(1024)
+                controller_id, y = struct.unpack("ii", data)
+                self.handle_joystick(controller_id, y)
+
+            except Exception as e:
+                print(f"Error receiving data: {e}")
+
+    def handle_joystick(self, controller_id, y):
+        # print("ID", controller_id, "value", y)
+        abs_value = abs(y)
+        if abs_value in paddle_speed_level.keys():
+            paddle_speed[controller_id] = (
+                paddle_speed_level[abs_value]
+                if y >= 0
+                else paddle_speed_level[abs_value] * -1
+            )
+
+
 def clear_screen():
     global pong
     pong = [[0b00000000 for _ in range(16)] for _ in range(3)]
@@ -108,45 +129,40 @@ def render_display():
                         )
 
 
-def update_paddle_speed(controller_number):
-    while True:
-        value = read_value(controller_number)
-        abs_value = abs(value)
-        if abs_value in paddle_speed_modes.keys():
-            paddle_speed[controller_number - 1] = (
-                paddle_speed_modes[abs_value]
-                if value >= 0
-                else paddle_speed_modes[abs_value] * -1
-            )
-
-
 # Main game loop
 def main():
     global pong
-    init_connection("A0:B7:65:2D:30:5A", 1, 3)
     left_paddle_pos = 6000
     right_paddle_pos = 1000
-    left_controller = threading.Thread(target=update_paddle_speed, args=(1,))
-    left_controller.start()
+    receiver = JoystickReceiver()
+    controller_monitor = threading.Thread(target=receiver.receive_data)
+    controller_monitor.start()
+    ball_speed = 2
 
     while True:
-        # Simulate paddle input (can be replaced with actual input logic)
-        # left_paddle_pos = max(0, min(13, left_paddle_pos + random.choice([-1, 1])))
-        # right_paddle_pos = max(0, min(13, right_paddle_pos + random.choice([-1, 1])))
-
-        # right_paddle_pos += 3000
         left_paddle_pos += paddle_speed[0]
         if left_paddle_pos < 1000:
             left_paddle_pos = 1000
-
         if left_paddle_pos > 14000:
             left_paddle_pos = 14000
 
+        right_paddle_pos += paddle_speed[1]
+        if right_paddle_pos < 1000:
+            right_paddle_pos = 1000
+        if right_paddle_pos > 14000:
+            right_paddle_pos = 14000
+
         update_paddles(left_paddle_pos, right_paddle_pos)
-        # move_ball()
+
+        if not ball_speed:
+            move_ball()
+            ball_speed = 2
+        else:
+            ball_speed -= 1
+
         render_display()
         print(left_paddle_pos)
-        # time.sleep(0.01)
+        # time.sleep(0.1)
 
 
 if __name__ == "__main__":

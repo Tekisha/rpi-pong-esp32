@@ -31,14 +31,14 @@ class JoystickReceiver:
         while True:
             try:
                 data, addr = self.sock.recvfrom(1024)
-                controller_id, y = struct.unpack("ii", data)
-                self.handle_joystick(controller_id, y)
+                controller_id, y, switch_state = struct.unpack("iii", data)
+                self.handle_joystick(controller_id, y, switch_state)
 
             except Exception as e:
                 print(f"Error receiving data: {e}")
 
-    def handle_joystick(self, controller_id, y):
-        # print("ID", controller_id, "value", y)
+    def handle_joystick(self, controller_id, y, switch_state):
+        #print("ID", controller_id, "value", y, "switch_state", switch_state)
         abs_value = abs(y)
         if abs_value in paddle_speed_level.keys():
             paddle_speed[controller_id] = (
@@ -46,6 +46,9 @@ class JoystickReceiver:
                 if y >= 0
                 else paddle_speed_level[abs_value] * -1
             )
+        
+        if switch_state == 0:
+            print(f"Switch pressed on controller {controller_id}")
 
 
 def clear_screen():

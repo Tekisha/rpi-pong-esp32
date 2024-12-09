@@ -20,6 +20,8 @@ ball_dir = {"x": 1, "y": 1}  # Ball direction: 1 for down/right, -1 for up/left
 paddle_speed_level = {0: 0, 1: 300, 2: 600, 3: 1200}  # three speed levels
 paddle_speed = [0, 0]
 
+players_ready = [False, False]
+
 
 class JoystickReceiver:
     def __init__(self, port=5000):
@@ -48,7 +50,8 @@ class JoystickReceiver:
             )
         
         if switch_state == 0:
-            print(f"Switch pressed on controller {controller_id}")
+            players_ready[controller_id] = True
+            print(f"Player {controller_id} is ready!")
 
 
 def clear_screen():
@@ -141,6 +144,11 @@ def main():
     controller_monitor = threading.Thread(target=receiver.receive_data)
     controller_monitor.start()
     ball_speed = 2
+
+    while not all(players_ready):
+        print("Waiting for both players to be ready")
+        render_display()
+        
 
     while True:
         left_paddle_pos += paddle_speed[0]

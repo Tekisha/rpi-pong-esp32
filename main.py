@@ -4,14 +4,19 @@ import random
 import threading
 import socket
 import struct
-import RPi.GPIO as GPIO
 import atexit
 import time
+from luma.led_matrix.device import max7219
+from luma.core.interface.serial import spi
+import spidev
+import numpy as np
 
-#GPIO pins for shift register
-DATA_PIN = 17
-CLOCK_PIN = 27
-LATCH_PIN = 22
+serial = spi(port = 0, device = 0)
+led_matrix = max7219(serial, height=48, width=8, block_orientation = 180)
+
+spi_result = spidev.SpiDev()
+spi_result.open(0, 1)
+spi_result.max_speed_hz = 500000
 
 device = pygame(
     width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
@@ -131,6 +136,8 @@ def reset_game():
         left_score = 0
         right_score = 0
 
+        send_to_shift_register((left_score << 4) | right_score)
+
     ball_pos = {"x": 12, "y": 8}
     ball_dir = {"x": random.choice([-1, 1]), "y": random.choice([-1, 1])}
     clear_screen()
@@ -159,18 +166,30 @@ def render_display():
                             (x * 10, y * 10, x * 10 + 10, y * 10 + 10), fill="white"
                         )
 
+def transpose_matrix():
+    global pong
+    combined = np.zeros((48, 8), dtype=np.uint8)
+
+    for matrix_id in range(3):
+        for row_id in range(16):
+            combined[matrix_id*16 + row_id] = pong[matrix_id][row_id]
+
+    return combined.T
+
+def render_led_matrix(matrix):
+    with canvas(led_matrix) as draw:
+        for y, row in enumerate(matrix):
+            for x in range(48):
+                if row & (1 << (7 - x % 8)):
+                    draw.point((x,y), fill = "white")
+
 def send_to_shift_register(value):
-    GPIO.output(LATCH_PIN, 0)  
-    for i in range(8):  
-        GPIO.output(CLOCK_PIN, 0)
-        GPIO.output(DATA_PIN, (value & (1 << (7 - i))) > 0 )
-        GPIO.output(CLOCK_PIN, 1)
-    GPIO.output(LATCH_PIN, 1) 
+    spi_result.xfer2([value])
 
-def cleanup_gpio():
-    GPIO.cleanup()
+def cleanup_spi():
+    spi_result.close()
 
-atexit.register(cleanup_gpio)
+atexit.register(cleanup_spi)
 
 # Main game loop
 def main():
@@ -181,11 +200,6 @@ def main():
     controller_monitor = threading.Thread(target=receiver.receive_data)
     controller_monitor.start()
     ball_speed = 2
-
-    GPIO.setmode(GPIO.BCM)
-    GPIO.setup(DATA_PIN, GPIO.OUT)
-    GPIO.setup(CLOCK_PIN, GPIO.OUT)
-    GPIO.setup(LATCH_PIN, GPIO.OUT)
 
     while not all(players_ready):
         print("Waiting for both players to be ready")
@@ -215,6 +229,7 @@ def main():
             ball_speed -= 1
 
         render_display()
+        render_led_matrix(transpose_matrix())
         #print(left_paddle_pos)
         # time.sleep(0.1)
 

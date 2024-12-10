@@ -4,7 +4,14 @@ import random
 import threading
 import socket
 import struct
+import RPi.GPIO as GPIO
+import atexit
+import time
 
+#GPIO pins for shift register
+DATA_PIN = 17
+CLOCK_PIN = 27
+LATCH_PIN = 22
 
 device = pygame(
     width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
@@ -97,15 +104,33 @@ def move_ball():
     # Scoring
     if ball_pos["x"] < 0:
         right_score += 1
+        print(f"Left: {left_score} | Right: {right_score}")
+        send_to_shift_register((left_score << 4) | right_score)
+        time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
+        print(f"Left: {left_score} | Right: {right_score}")
+        send_to_shift_register((left_score << 4) | right_score)
+        time.sleep(2)
         reset_game()
 
 
 def reset_game():
     """Reset the game after a score."""
-    global ball_pos, ball_dir
+    global ball_pos, ball_dir, left_score, right_score
+
+    if left_score >= 4 or right_score >= 4:
+        print(f"Game Over! Winner: {'Left' if left_score >= 4 else 'Right'}")
+
+        final_score = (left_score << 4) | right_score  
+        send_to_shift_register(final_score)
+
+        time.sleep(2)
+
+        left_score = 0
+        right_score = 0
+
     ball_pos = {"x": 12, "y": 8}
     ball_dir = {"x": random.choice([-1, 1]), "y": random.choice([-1, 1])}
     clear_screen()
@@ -134,6 +159,18 @@ def render_display():
                             (x * 10, y * 10, x * 10 + 10, y * 10 + 10), fill="white"
                         )
 
+def send_to_shift_register(value):
+    GPIO.output(LATCH_PIN, 0)  
+    for i in range(8):  
+        GPIO.output(CLOCK_PIN, 0)
+        GPIO.output(DATA_PIN, (value & (1 << (7 - i))) > 0 )
+        GPIO.output(CLOCK_PIN, 1)
+    GPIO.output(LATCH_PIN, 1) 
+
+def cleanup_gpio():
+    GPIO.cleanup()
+
+atexit.register(cleanup_gpio)
 
 # Main game loop
 def main():
@@ -145,9 +182,15 @@ def main():
     controller_monitor.start()
     ball_speed = 2
 
+    GPIO.setmode(GPIO.BCM)
+    GPIO.setup(DATA_PIN, GPIO.OUT)
+    GPIO.setup(CLOCK_PIN, GPIO.OUT)
+    GPIO.setup(LATCH_PIN, GPIO.OUT)
+
     while not all(players_ready):
         print("Waiting for both players to be ready")
         render_display()
+        time.sleep(0.5)
         
 
     while True:
@@ -172,7 +215,7 @@ def main():
             ball_speed -= 1
 
         render_display()
-        print(left_paddle_pos)
+        #print(left_paddle_pos)
         # time.sleep(0.1)
 
 

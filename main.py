@@ -1,4 +1,4 @@
-from luma.emulator.device import pygame
+# from luma.emulator.device import pygame
 from luma.core.render import canvas
 import random
 import threading
@@ -18,9 +18,9 @@ spi_result = spidev.SpiDev()
 spi_result.open(0, 1)
 spi_result.max_speed_hz = 500000
 
-device = pygame(
-    width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
-)  # 3x2 LED matrices (each 8x8)
+# device = pygame(
+#     width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
+# )  # 3x2 LED matrices (each 8x8)
 
 # Game state variables
 pong = [[0b00000000 for _ in range(16)] for _ in range(3)]
@@ -32,7 +32,7 @@ ball_dir = {"x": 1, "y": 1}  # Ball direction: 1 for down/right, -1 for up/left
 paddle_speed_level = {0: 0, 1: 300, 2: 600, 3: 1200}  # three speed levels
 paddle_speed = [0, 0]
 
-players_ready = [False, False]
+players_ready = [True, True]
 
 
 class JoystickReceiver:
@@ -110,13 +110,13 @@ def move_ball():
     if ball_pos["x"] < 0:
         right_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
-        send_to_shift_register((left_score << 4) | right_score)
+        send_to_shift_register()
         time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
-        send_to_shift_register((left_score << 4) | right_score)
+        send_to_shift_register()
         time.sleep(2)
         reset_game()
 
@@ -137,29 +137,35 @@ def reset_game():
     ball_dir = {"x": random.choice([-1, 1]), "y": random.choice([-1, 1])}
     clear_screen()
 
+def set_bits_for_score(score):
+    return (0b1111 << (4-score)) & 0b1111
 
-def render_display():
-    """Render the current game state to the Pygame emulator."""
-    with canvas(device) as draw:
-        # Draw paddles and ball
-        draw.rectangle(
-            (
-                ball_pos["x"] * 10,
-                ball_pos["y"] * 10,
-                ball_pos["x"] * 10 + 10,
-                ball_pos["y"] * 10 + 10,
-            ),
-            fill="red",
-        )
-        for matrix_index, column_data in enumerate(pong):
-            for row_index, row_value in enumerate(column_data):
-                for bit_position in range(8):
-                    if row_value & (1 << (7 - bit_position)):  # Check each bit
-                        x = matrix_index * 8 + bit_position
-                        y = row_index
-                        draw.rectangle(
-                            (x * 10, y * 10, x * 10 + 10, y * 10 + 10), fill="white"
-                        )
+def circular_shift_left(value, bits=8):
+    return ((value << 1) | (value >> (bits - 1))) & ((1 << bits) - 1)
+
+
+# def render_display():
+#     """Render the current game state to the Pygame emulator."""
+#     with canvas(device) as draw:
+#         # Draw paddles and ball
+#         draw.rectangle(
+#             (
+#                 ball_pos["x"] * 10,
+#                 ball_pos["y"] * 10,
+#                 ball_pos["x"] * 10 + 10,
+#                 ball_pos["y"] * 10 + 10,
+#             ),
+#             fill="red",
+#         )
+#         for matrix_index, column_data in enumerate(pong):
+#             for row_index, row_value in enumerate(column_data):
+#                 for bit_position in range(8):
+#                     if row_value & (1 << (7 - bit_position)):  # Check each bit
+#                         x = matrix_index * 8 + bit_position
+#                         y = row_index
+#                         draw.rectangle(
+#                             (x * 10, y * 10, x * 10 + 10, y * 10 + 10), fill="white"
+#                         )
 
 def transpose_matrix():
     global pong
@@ -177,8 +183,15 @@ def render_led_matrix(matrix):
                 if row & (1 << (7 - x % 8)):
                     draw.point((x,y), fill = "white")
 
-def send_to_shift_register(value):
-    spi_result.xfer2([value])
+def invert_bits(bits):
+    return ~bits & 0b1111
+
+def send_to_shift_register():
+    global left_score, right_score
+    first_player_bits = invert_bits(set_bits_for_score(left_score))
+    second_player_bits = set_bits_for_score(right_score)
+    combined_score = circular_shift_left((first_player_bits << 4) | second_player_bits)
+    spi_result.xfer2([combined_score])
 
 def cleanup_spi():
     spi_result.close()
@@ -197,7 +210,6 @@ def main():
 
     while not all(players_ready):
         print("Waiting for both players to be ready")
-        render_display()
         time.sleep(0.5)
         
 
@@ -222,7 +234,6 @@ def main():
         else:
             ball_speed -= 1
 
-        render_display()
         render_led_matrix(transpose_matrix())
         #print(left_paddle_pos)
         # time.sleep(0.1)

@@ -29,7 +29,7 @@ right_score = 0
 ball_pos = {"x": 12, "y": 8}
 ball_dir = {"x": 1, "y": 1}  # Ball direction: 1 for down/right, -1 for up/left
 
-paddle_speed_level = {0: 0, 1: 30, 2: 100, 3: 200}  # three speed levels
+paddle_speed_level = {0: 0, 1: 200, 2: 350, 3: 500}  # three speed levels
 paddle_speed = [0, 0]
 left_paddle_pos = 7000
 right_paddle_pos = 7000
@@ -67,22 +67,6 @@ class JoystickReceiver:
         if switch_state == 0 and not players_ready[controller_id]:
             players_ready[controller_id] = True
             print(f"Player {controller_id} is ready!")
-
-        left_paddle_pos += paddle_speed[0]
-        if left_paddle_pos < 1000:
-            left_paddle_pos = 1000
-        if left_paddle_pos > 14000:
-            left_paddle_pos = 14000
-
-        right_paddle_pos += paddle_speed[1]
-        if right_paddle_pos < 1000:
-            right_paddle_pos = 1000
-        if right_paddle_pos > 14000:
-            right_paddle_pos = 14000
-
-        update_paddles(left_paddle_pos, right_paddle_pos)
-
-
 
 
 def clear_screen():
@@ -125,13 +109,13 @@ def move_ball():
         right_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
         send_to_shift_register()
-        time.sleep(2)
+        # time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
         send_to_shift_register()
-        time.sleep(2)
+        # time.sleep(2)
         reset_game()
 
 
@@ -145,7 +129,7 @@ def reset_game():
         left_score = 0
         right_score = 0
         players_ready = [False, False]
-
+        update_paddles(7000, 7000)
         send_to_shift_register()
 
     ball_pos = {"x": 12, "y": 8}
@@ -172,13 +156,21 @@ def render_led_matrix():
 
 
 def reverse_4_bits(n):
-    return ((n & 0b0001) << 3) | ((n & 0b0010) << 1) | ((n & 0b0100) >> 1) | ((n & 0b1000) >> 3)
+    return (
+        ((n & 0b0001) << 3)
+        | ((n & 0b0010) << 1)
+        | ((n & 0b0100) >> 1)
+        | ((n & 0b1000) >> 3)
+    )
+
 
 def send_to_shift_register():
     global left_score, right_score
     first_player_bits = set_bits_for_score(left_score)
     second_player_bits = set_bits_for_score(right_score)
-    combined_score = circular_shift_left((first_player_bits << 4) | reverse_4_bits(second_player_bits))
+    combined_score = circular_shift_left(
+        (first_player_bits << 4) | reverse_4_bits(second_player_bits)
+    )
     spi_result.xfer2([combined_score])
 
 
@@ -189,28 +181,49 @@ def cleanup_spi():
 atexit.register(cleanup_spi)
 
 
+def update_game_state():
+    global left_paddle_pos, right_paddle_pos
+
+    left_paddle_pos += paddle_speed[0]
+    right_paddle_pos += paddle_speed[1]
+
+    left_paddle_pos = max(1000, min(left_paddle_pos, 14000))
+    right_paddle_pos = max(1000, min(right_paddle_pos, 14000))
+
+    update_paddles(left_paddle_pos, right_paddle_pos)
+
+
 # Main game loop
 def main():
     global pong
     receiver = JoystickReceiver()
     controller_monitor = threading.Thread(target=receiver.receive_data)
     controller_monitor.start()
-    ball_speed = 20
+    framerate = 60
+    frame_time = 1 / framerate
+
+    ball_speed = 0.1
+    last_ball_update = time.time()
 
     while not all(players_ready):
         print("Waiting for both players to be ready")
         time.sleep(0.5)
 
     while True:
-        if not ball_speed:
+        start_time = time.time()
+        update_game_state()
+
+        current_time = time.time()
+        if current_time - last_ball_update >= ball_speed:
             move_ball()
-            ball_speed = 20
-        else:
-            ball_speed -= 1
+            last_ball_update = current_time
 
         pong[ball_pos["y"]][ball_pos["x"]] = 1
         render_led_matrix()
         pong[ball_pos["y"]][ball_pos["x"]] = 0
+
+        elapsed_time = time.time() - start_time
+        time.sleep(max(0, frame_time - elapsed_time))
 
 
 if __name__ == "__main__":

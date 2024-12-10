@@ -8,9 +8,9 @@ const char* password = "02danilo";
 
 WiFiUDP udpClient;
 //192.168.31.244
-IPAddress raspberryPiIP(192, 168, 31, 226);  // Replace with Pi's IP
+IPAddress raspberryPiIP(192, 168, 31, 15);  // Replace with Pi's IP
 const int UDP_PORT = 5000;
-const int controllerId = 1;
+const int controllerId = 0;
 
 void setup() {
     Serial.begin(9600);
@@ -30,7 +30,7 @@ void setup() {
 
 int scaleValueToInteger(int inputValue) {
     const int inputMin = 0;
-    const int inputMax = 4095;
+    const int inputMax = 3500;
     const int outputMin = -3;
     const int outputMax = 3;
     int scaledValue = outputMin + ((inputValue - inputMin) * (outputMax - outputMin) + (inputMax - inputMin) / 2) / (inputMax - inputMin);

@@ -128,11 +128,6 @@ def reset_game():
     if left_score >= 4 or right_score >= 4:
         print(f"Game Over! Winner: {'Left' if left_score >= 4 else 'Right'}")
 
-        final_score = (left_score << 4) | right_score  
-        send_to_shift_register(final_score)
-
-        time.sleep(2)
-
         left_score = 0
         right_score = 0
 
@@ -168,11 +163,10 @@ def render_display():
 
 def transpose_matrix():
     global pong
-    combined = np.zeros((48, 8), dtype=np.uint8)
+    
+    pong_np = np.array(pong, dtype=np.uint8)
 
-    for matrix_id in range(3):
-        for row_id in range(16):
-            combined[matrix_id*16 + row_id] = pong[matrix_id][row_id]
+    combined = pong_np.reshape(-1, 8)
 
     return combined.T
 

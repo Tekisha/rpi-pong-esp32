@@ -80,6 +80,10 @@ class JoystickReceiver:
         if right_paddle_pos > 14000:
             right_paddle_pos = 14000
 
+        update_paddles(left_paddle_pos, right_paddle_pos)
+
+
+
 
 def clear_screen():
     global pong
@@ -188,7 +192,7 @@ atexit.register(cleanup_spi)
 
 # Main game loop
 def main():
-    global pong, left_paddle_pos, right_paddle_pos
+    global pong
     receiver = JoystickReceiver()
     controller_monitor = threading.Thread(target=receiver.receive_data)
     controller_monitor.start()
@@ -199,8 +203,6 @@ def main():
         time.sleep(0.5)
 
     while True:
-        update_paddles(left_paddle_pos, right_paddle_pos)
-
         if not ball_speed:
             move_ball()
             ball_speed = 20

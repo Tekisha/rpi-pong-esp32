@@ -167,15 +167,14 @@ def render_led_matrix():
                     draw.point((x, y), fill="white")
 
 
-def invert_bits(bits):
-    return ~bits & 0b1111
-
+def reverse_4_bits(n):
+    return ((n & 0b0001) << 3) | ((n & 0b0010) << 1) | ((n & 0b0100) >> 1) | ((n & 0b1000) >> 3)
 
 def send_to_shift_register():
     global left_score, right_score
     first_player_bits = set_bits_for_score(left_score)
     second_player_bits = set_bits_for_score(right_score)
-    combined_score = circular_shift_left((first_player_bits << 4) | second_player_bits)
+    combined_score = circular_shift_left((first_player_bits << 4) | reverse_4_bits(second_player_bits))
     spi_result.xfer2([combined_score])
 
 

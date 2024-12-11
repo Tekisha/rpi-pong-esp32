@@ -1,4 +1,3 @@
-# from luma.emulator.device import pygame
 from luma.core.render import canvas
 import random
 import threading
@@ -10,17 +9,19 @@ from luma.led_matrix.device import max7219
 from luma.core.interface.serial import spi
 import spidev
 import numpy as np
+import RPi.GPIO as GPIO
 
 serial = spi(port=0, device=0)
 led_matrix = max7219(serial, height=48, width=8, block_orientation=180)
+buzzer_pin = 16
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(buzzer_pin, GPIO.OUT)
+
+buzzer = GPIO.PWM(buzzer_pin, 440)
 
 spi_result = spidev.SpiDev()
 spi_result.open(0, 1)
 spi_result.max_speed_hz = 500000
-
-# device = pygame(
-#     width=24 * 10, height=16 * 10, transform="scale2x", scale=2, frame_rate=30
-# )  # 3x2 LED matrices (each 8x8)
 
 # Game state variables
 pong = np.zeros((16, 24), dtype=np.uint8)
@@ -35,6 +36,24 @@ left_paddle_pos = 7000
 right_paddle_pos = 7000
 
 players_ready = [False, False]
+
+
+def play_tone(frequency, duration):
+    buzzer.ChangeFrequency(frequency)
+    buzzer.start(50)  # 50% duty cycle
+    time.sleep(duration)
+    buzzer.stop()
+
+
+def play_hit_tone():
+    play_tone(200, 0.1)  # 1000 Hz for 0.1 seconds
+
+
+def play_winning_tone():
+    melody = [(500, 0.2), (600, 0.2), (700, 0.2), (800, 0.4)]
+    for freq, dur in melody:
+        play_tone(freq, dur)
+        time.sleep(0.05)
 
 
 class JoystickReceiver:
@@ -102,20 +121,24 @@ def move_ball():
 
     if ball_pos["x"] == 1 and pong[ball_pos["y"], 0] == 1:
         ball_dir["x"] *= -1
+        play_hit_tone()
     elif ball_pos["x"] == 22 and pong[ball_pos["y"], 23] == 1:
         ball_dir["x"] *= -1
+        play_hit_tone()
 
     # Scoring
     if ball_pos["x"] < 0:
         right_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
         display_score(left_score, right_score)
+        play_winning_tone()
         # time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
         display_score(left_score, right_score)
+        play_winning_tone()
         # time.sleep(2)
         reset_game()
 
@@ -178,6 +201,10 @@ def cleanup_spi():
     spi_result.close()
 
 
+def cleanup_gpio():
+    GPIO.cleanup()
+
+
 atexit.register(cleanup_spi)
 
 
@@ -206,6 +233,7 @@ def main():
     ball_speed = 0.1
     last_ball_update = time.time()
     start = False
+    display_score(0, 0)
 
     while not game_started:
         print("Waiting for both players to be ready")
@@ -240,3 +268,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    cleanup_gpio()
+    cleanup_spi()

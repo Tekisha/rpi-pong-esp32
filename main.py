@@ -34,6 +34,7 @@ paddle_speed_level = {0: 0, 1: 200, 2: 350, 3: 500}  # three speed levels
 paddle_speed = [0, 0]
 left_paddle_pos = 7000
 right_paddle_pos = 7000
+start = False
 
 players_ready = [False, False]
 
@@ -119,10 +120,10 @@ def move_ball():
     if ball_pos["y"] <= 0 or ball_pos["y"] >= 15:
         ball_dir["y"] *= -1  # Reverse direction
 
-    if ball_pos["x"] == 1 and pong[ball_pos["y"], 0] == 1:
+    if ball_pos["x"] < 1 and pong[ball_pos["y"], 0] == 1:
         ball_dir["x"] *= -1
         play_hit_tone()
-    elif ball_pos["x"] == 22 and pong[ball_pos["y"], 23] == 1:
+    elif ball_pos["x"] > 22 and pong[ball_pos["y"], 23] == 1:
         ball_dir["x"] *= -1
         play_hit_tone()
 
@@ -145,11 +146,12 @@ def move_ball():
 
 def reset_game():
     """Reset the game after a score."""
-    global ball_pos, ball_dir, left_score, right_score, players_ready
+    global ball_pos, ball_dir, left_score, right_score, players_ready, start
 
     if left_score >= 4 or right_score >= 4:
         print(f"Game Over! Winner: {'Left' if left_score >= 4 else 'Right'}")
 
+        start = False
         left_score = 0
         right_score = 0
         players_ready = [False, False]
@@ -222,7 +224,7 @@ def update_game_state():
 
 # Main game loop
 def main():
-    global pong
+    global pong, start
     receiver = JoystickReceiver()
     controller_monitor = threading.Thread(target=receiver.receive_data)
     controller_monitor.start()
@@ -232,7 +234,6 @@ def main():
 
     ball_speed = 0.1
     last_ball_update = time.time()
-    start = False
     display_score(0, 0)
 
     while not game_started:
@@ -241,7 +242,11 @@ def main():
         time.sleep(0.5)
         if start:
             game_started = True
-            time.sleep(2)
+            play_tone(500, 0.2)
+            time.sleep(1)
+            play_tone(700, 0.2)
+            time.sleep(1)
+            play_tone(1000, 0.2)
 
         if all(players_ready):
             start = True
@@ -250,8 +255,17 @@ def main():
         start_time = time.time()
         update_game_state()
 
-        while not all(players_ready):
+        while not start:
             time.sleep(0.5)
+            if all(players_ready):
+                start = True
+            if start:
+                game_started = True
+                play_tone(700, 0.2)
+                time.sleep(0.5)
+                play_tone(900, 0.2)
+                time.sleep(0.5)
+                play_tone(1200, 0.2)
 
         current_time = time.time()
         if current_time - last_ball_update >= ball_speed:

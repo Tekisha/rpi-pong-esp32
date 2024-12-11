@@ -47,13 +47,13 @@ class JoystickReceiver:
         while True:
             try:
                 data, addr = self.sock.recvfrom(1024)
-                controller_id, y, switch_state = struct.unpack("iii", data)
-                self.handle_joystick(controller_id, y, switch_state)
+                controller_id, y, switch_changed = struct.unpack("iii", data)
+                self.handle_joystick(controller_id, y, switch_changed)
 
             except Exception as e:
                 print(f"Error receiving data: {e}")
 
-    def handle_joystick(self, controller_id, y, switch_state):
+    def handle_joystick(self, controller_id, y, switch_changed):
         global left_paddle_pos, right_paddle_pos
         # print("ID", controller_id, "value", y, "switch_state", switch_state)
         abs_value = abs(y)
@@ -64,9 +64,10 @@ class JoystickReceiver:
                 else paddle_speed_level[abs_value] * -1
             )
 
-        if switch_state == 0 and not players_ready[controller_id]:
-            players_ready[controller_id] = True
-            print(f"Player {controller_id} is ready!")
+        if switch_changed:
+            players_ready[controller_id] = not players_ready[controller_id]
+            is_ready = "ready" if players_ready[controller_id] else "not ready"
+            print(f"Player {controller_id} is {is_ready}!")
 
 
 def clear_screen():
@@ -108,13 +109,13 @@ def move_ball():
     if ball_pos["x"] < 0:
         right_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
-        send_to_shift_register()
+        display_score(left_score, right_score)
         # time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
-        send_to_shift_register()
+        display_score(left_score, right_score)
         # time.sleep(2)
         reset_game()
 
@@ -130,7 +131,7 @@ def reset_game():
         right_score = 0
         players_ready = [False, False]
         update_paddles(7000, 7000)
-        send_to_shift_register()
+        display_score(left_score, right_score)
 
     ball_pos = {"x": 12, "y": 8}
     ball_dir = {"x": random.choice([-1, 1]), "y": random.choice([-1, 1])}
@@ -164,8 +165,7 @@ def reverse_4_bits(n):
     )
 
 
-def send_to_shift_register():
-    global left_score, right_score
+def display_score(left_score, right_score):
     first_player_bits = set_bits_for_score(left_score)
     second_player_bits = set_bits_for_score(right_score)
     combined_score = circular_shift_left(
@@ -201,17 +201,29 @@ def main():
     controller_monitor.start()
     framerate = 60
     frame_time = 1 / framerate
+    game_started = False
 
     ball_speed = 0.1
     last_ball_update = time.time()
+    start = False
 
-    while not all(players_ready):
+    while not game_started:
         print("Waiting for both players to be ready")
+        display_score(4 if players_ready[0] else 0, 4 if players_ready[1] else 0)
         time.sleep(0.5)
+        if start:
+            game_started = True
+            time.sleep(2)
+
+        if all(players_ready):
+            start = True
 
     while True:
         start_time = time.time()
         update_game_state()
+
+        while not all(players_ready):
+            time.sleep(0.5)
 
         current_time = time.time()
         if current_time - last_ball_update >= ball_speed:

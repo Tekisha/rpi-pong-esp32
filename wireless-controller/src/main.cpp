@@ -10,7 +10,18 @@ WiFiUDP udpClient;
 //192.168.31.244
 IPAddress raspberryPiIP(192, 168, 31, 15);  // Replace with Pi's IP
 const int UDP_PORT = 5000;
+
+
+
 const int controllerId = 0;
+
+int buttonPress = 0;
+
+unsigned long lastDebounceTime = 0;
+unsigned long debounceDelay = 50;  // 50 milliseconds
+int lastButtonState = HIGH;  // Default state of INPUT_PULLUP
+int currentButtonState = HIGH;
+
 
 void setup() {
     Serial.begin(9600);
@@ -39,7 +50,23 @@ int scaleValueToInteger(int inputValue) {
 
 void loop() {
     int yValue = scaleValueToInteger(analogRead(joystick)); 
-    int switchState = digitalRead(buttonSwitch);
+    int reading = digitalRead(buttonSwitch);
+    buttonPress = 0;
+
+    if (reading != lastButtonState) {
+        lastDebounceTime = millis();  // Reset debounce timer
+    }
+
+    if ((millis() - lastDebounceTime) > debounceDelay) {
+        if (reading != currentButtonState) {
+            currentButtonState = reading;
+            if (currentButtonState == LOW) {  // Button is pressed
+                buttonPress = 1;
+            }
+        }
+    }
+
+    lastButtonState = reading;
 
     Serial.println(yValue);
     //Serial.println(switchState);
@@ -47,7 +74,7 @@ void loop() {
     udpClient.beginPacket(raspberryPiIP, UDP_PORT);
     udpClient.write((uint8_t*)&controllerId, sizeof(int));
     udpClient.write((uint8_t*)&yValue, sizeof(int));
-    udpClient.write((uint8_t*)&switchState, sizeof(int));
+    udpClient.write((uint8_t*)&buttonPress, sizeof(int));
     udpClient.endPacket();
     delay(10);
 }

@@ -109,23 +109,40 @@ def update_paddles(left_paddle_pos, right_paddle_pos):
 
 
 def move_ball():
-    """Move the ball and handle collisions."""
     global ball_pos, ball_dir, left_score, right_score
 
-    # Update position
+    # check before moving
+    next_x = ball_pos["x"] + ball_dir["x"]
+
+    # Left paddle collision
+    if next_x < 1 and ball_dir["x"] < 0:
+        if (
+            (0 <= ball_pos["y"] < 16 and pong[ball_pos["y"], 0] == 1)
+            or (0 <= ball_pos["y"] + 1 < 16 and pong[ball_pos["y"] + 1, 0] == 1)
+            or (0 <= ball_pos["y"] - 1 < 16 and pong[ball_pos["y"] - 1, 0] == 1)
+        ):
+            ball_dir["x"] *= -1
+            play_hit_tone()
+            return
+
+    # Right paddle collision
+    if next_x > 22 and ball_dir["x"] > 0:
+        if (
+            (0 <= ball_pos["y"] < 16 and pong[ball_pos["y"], 23] == 1)
+            or (0 <= ball_pos["y"] + 1 < 16 and pong[ball_pos["y"] + 1, 23] == 1)
+            or (0 <= ball_pos["y"] - 1 < 16 and pong[ball_pos["y"] - 1, 23] == 1)
+        ):
+            ball_dir["x"] *= -1
+            play_hit_tone()
+            return
+
+    # update if no collision
     ball_pos["x"] += ball_dir["x"]
     ball_pos["y"] += ball_dir["y"]
 
-    # Wall collisions
+    # wall collisions
     if ball_pos["y"] <= 0 or ball_pos["y"] >= 15:
-        ball_dir["y"] *= -1  # Reverse direction
-
-    if ball_pos["x"] < 1 and pong[ball_pos["y"], 0] == 1:
-        ball_dir["x"] *= -1
-        play_hit_tone()
-    elif ball_pos["x"] > 22 and pong[ball_pos["y"], 23] == 1:
-        ball_dir["x"] *= -1
-        play_hit_tone()
+        ball_dir["y"] *= -1
 
     # Scoring
     if ball_pos["x"] < 0:
@@ -133,14 +150,12 @@ def move_ball():
         print(f"Left: {left_score} | Right: {right_score}")
         display_score(left_score, right_score)
         play_winning_tone()
-        # time.sleep(2)
         reset_game()
     elif ball_pos["x"] >= 24:
         left_score += 1
         print(f"Left: {left_score} | Right: {right_score}")
         display_score(left_score, right_score)
         play_winning_tone()
-        # time.sleep(2)
         reset_game()
 
 
